@@ -8,7 +8,9 @@ import pandas as pd
 
 def open_history(path):
     """Открыть файл SQLite и создать таблицы при первом запуске."""
+    # Внешний сервер БД не нужен: SQLite хранит историю в локальном файле.
     db = sqlite3.connect(path)
+    # Включаем проверку связи cases.run_id -> runs.id для каждого соединения.
     db.execute("PRAGMA foreign_keys = ON")
     db.executescript("""
         CREATE TABLE IF NOT EXISTS runs (
@@ -27,6 +29,7 @@ def open_history(path):
 
 def save_run(db, register, retention):
     """Атомарно записать параметры сценария и все его строки."""
+    # Контекст транзакции гарантирует: либо сохраняется весь сценарий, либо ничего.
     # Номер случая задан порядком строк. Сверяем и суммы, и их порядок.
     amounts = ",".join(str(cost) for cost in register["Расход"])
     source_key = hashlib.sha256(amounts.encode()).hexdigest()
@@ -62,6 +65,8 @@ def list_runs(db):
 
 def compare_runs(db, first, second):
     """Сопоставить строки одного реестра, разницу вернуть в центах."""
+    # Сравнивать разные реестры нельзя: номер строки имеет смысл только
+    # при совпадении исходных сумм и их порядка.
     if not all(0 < number <= 2**63 - 1 for number in (first, second)):
         raise ValueError(
             "ID должен быть положительным целым числом в диапазоне SQLite."

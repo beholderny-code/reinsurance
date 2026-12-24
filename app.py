@@ -15,11 +15,13 @@ from utils.calculation import calculate, format_usd, load_costs, to_cents
 from utils.report import save_results
 
 ROOT = Path(__file__).resolve().parent
+# Каталог базы можно переопределить переменной окружения: это удобно для Docker и тестов.
 DATABASE = Path(os.environ.get("REINS_OUTPUT", ROOT / "output")) / "history.db"
 
 
 def history_view():
     """Показать сохранённые сценарии и построчное изменение в USD."""
+    # История читается из SQLite; сравнение доступно только при наличии двух запусков.
     with closing(open_history(DATABASE)) as db:
         runs = list_runs(db)
         if runs.empty:
@@ -58,6 +60,8 @@ def history_view():
 
 def calculation_view():
     """Проверить ввод и сохранить сценарий после отправки формы."""
+    # Форма отделяет ввод параметров от выполнения расчёта: код ниже запускается
+    # только после явного нажатия пользователем кнопки.
     with st.form("scenario"):
         uploaded = st.file_uploader("Реестр CSV со столбцом charges", type=["csv"])
         st.caption(
@@ -74,6 +78,7 @@ def calculation_view():
                 if uploaded
                 else ROOT / "data" / "insurance.csv"
             )
+            # Загрузка и проверка CSV выполняются до расчёта; при ошибке сценарий не сохраняется.
             register = calculate(load_costs(source), cents)
             # У каждой сессии свои файлы для скачивания.
             with tempfile.TemporaryDirectory() as tmp:
@@ -81,6 +86,7 @@ def calculation_view():
                 save_results(register, folder)
                 report = (folder / "register.csv").read_bytes()
                 chart = (folder / "amounts.png").read_bytes()
+            # В историю попадает только успешно рассчитанный и подготовленный результат.
             with closing(open_history(DATABASE)) as db:
                 run_id = save_run(db, register, cents)
             st.session_state.last_result = (run_id, register, report, chart)

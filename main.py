@@ -12,10 +12,12 @@ from utils.calculation import calculate, format_usd, load_costs, to_cents
 from utils.report import save_results
 
 ROOT = Path(__file__).resolve().parent
+# CLI и Streamlit используют одни и те же функции расчёта и хранения.
 
 
 def show_history(folder, pair):
     """Показать историю или выгрузить разницу двух сценариев."""
+    # Если пара ID не задана, выводится журнал; иначе строится сравнение сценариев.
     with closing(open_history(folder / "history.db")) as db:
         if pair is None:
             runs = list_runs(db)
@@ -82,6 +84,8 @@ def main():
 @contextmanager
 def publish_reports(staging, folder):
     """Вернуть прежние файлы, если публикация или запись сценария прервётся."""
+    # Сначала сохраняем предыдущие файлы, чтобы не оставить пользователю
+    # частично обновлённый комплект CSV/PNG при ошибке записи в базу.
     installed = []
     backups = []
     try:
@@ -130,6 +134,7 @@ def execute(args):
                 raise
             print(error)
 
+    # После проверки входа единая функция рассчитывает доли по всем строкам.
     register = calculate(costs, retention)
     selected = register[register["К перестрахованию"] > 0]
     print(f"Строк: {len(register)}. Выше порога: {len(selected)}.")
@@ -146,6 +151,8 @@ def execute(args):
         staging = Path(temp)
         save_results(register, staging)
         # Сериализовать публикацию общей пары файлов при параллельных запусках CLI.
+        # Блокировка записи не позволяет двум CLI-запускам одновременно
+        # перезаписать общие файлы отчётов и нарушить согласованность истории.
         db.execute("BEGIN IMMEDIATE")
         with publish_reports(staging, folder):
             run_id = save_run(db, register, retention)
